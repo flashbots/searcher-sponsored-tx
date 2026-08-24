@@ -3,7 +3,7 @@ import {
   FlashbotsBundleResolution,
   FlashbotsBundleTransaction
 } from "@flashbots/ethers-provider-bundle";
-import { BigNumber, providers, Wallet } from "ethers";
+import { JsonRpcProvider, InfuraProvider, Wallet } from "ethers";
 import { Base } from "./engine/Base";
 import { checkSimulation, gasPriceToGwei, printTransactions } from "./utils";
 import { Approval721 } from "./engine/Approval721";
@@ -12,8 +12,8 @@ require('log-timestamp');
 
 const BLOCKS_IN_FUTURE = 2;
 
-const GWEI = BigNumber.from(10).pow(9);
-const PRIORITY_GAS_PRICE = GWEI.mul(31)
+const GWEI = 10n ** 9n;
+const PRIORITY_GAS_PRICE = GWEI * 31n
 
 const PRIVATE_KEY_EXECUTOR = process.env.PRIVATE_KEY_EXECUTOR || ""
 const PRIVATE_KEY_SPONSOR = process.env.PRIVATE_KEY_SPONSOR || ""
@@ -40,15 +40,14 @@ if (RECIPIENT === "") {
 async function main() {
   const walletRelay = new Wallet(FLASHBOTS_RELAY_SIGNING_KEY)
 
-  // ======= UNCOMMENT FOR GOERLI ==========
-  const provider = new providers.InfuraProvider(5, process.env.INFURA_API_KEY || '');
-  const flashbotsProvider = await FlashbotsBundleProvider.create(provider, walletRelay, 'https://relay-goerli.epheph.com/');
-  // ======= UNCOMMENT FOR GOERLI ==========
+  // ======= UNCOMMENT FOR ETH SEPOLIA ==========
+  const provider = new InfuraProvider("sepolia", process.env.INFURA_API_KEY || '');
+  const flashbotsProvider = await FlashbotsBundleProvider.create(provider, walletRelay, 'https://relay-sepolia.epheph.com/');
+  // ======= UNCOMMENT FOR ETH SEPOLIA ==========
 
   // ======= UNCOMMENT FOR MAINNET ==========
-  // const ETHEREUM_RPC_URL = process.env.ETHEREUM_RPC_URL || "http://127.0.0.1:8545"
-  // const provider = new providers.StaticJsonRpcProvider(ETHEREUM_RPC_URL);
-  // const flashbotsProvider = await FlashbotsBundleProvider.create(provider, walletRelay);
+// const provider = new JsonRpcProvider(process.env.ETHEREUM_RPC_URL);
+// const flashbotsProvider = await FlashbotsBundleProvider.create(provider, walletRelay);
   // ======= UNCOMMENT FOR MAINNET ==========
 
   const walletExecutor = new Wallet(PRIVATE_KEY_EXECUTOR);
@@ -74,15 +73,19 @@ async function main() {
       from: tx.from === undefined ? walletExecutor.address : tx.from
     }))
   )
-  const gasEstimateTotal = gasEstimates.reduce((acc, cur) => acc.add(cur), BigNumber.from(0))
+  const gasEstimateTotal = gasEstimates.reduce((acc, cur) => acc + cur, 0n)
 
-  const gasPrice = PRIORITY_GAS_PRICE.add(block.baseFeePerGas || 0);
+  const latestBlock = await provider.getBlock("latest");
+  if (!latestBlock?.baseFeePerGas) {
+    throw new Error("Missing baseFeePerGas in block")
+  }
+  const gasPrice = PRIORITY_GAS_PRICE + latestBlock.baseFeePerGas;
   const bundleTransactions: Array<FlashbotsBundleTransaction | FlashbotsBundleRawTransaction> = [
     {
       transaction: {
         to: walletExecutor.address,
         gasPrice: gasPrice,
-        value: gasEstimateTotal.mul(gasPrice),
+        value: gasEstimateTotal * gasPrice,
         gasLimit: 21000,
       },
       signer: walletSponsor
@@ -90,8 +93,7 @@ async function main() {
     ...sponsoredTransactions.map((transaction, txNumber) => {
       return {
         transaction: {
-          ...transaction,
-          gasPrice: gasPrice,
+          ...transaction, gasPrice: gasPrice,
           gasLimit: gasEstimates[txNumber],
         },
         signer: walletExecutor,

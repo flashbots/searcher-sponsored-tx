@@ -2,16 +2,15 @@ import {
   FlashbotsBundleProvider, FlashbotsBundleRawTransaction,
   FlashbotsBundleTransaction,
 } from "@flashbots/ethers-provider-bundle";
-import { BigNumber } from "ethers";
-import { parseTransaction } from "ethers/lib/utils";
+import { Transaction } from "ethers";
 
-export const ETHER = BigNumber.from(10).pow(18);
-export const GWEI = BigNumber.from(10).pow(9);
+export const ETHER = 10n ** 18n;
+export const GWEI = 10n ** 9n;
 
 export async function checkSimulation(
   flashbotsProvider: FlashbotsBundleProvider,
   signedBundle: Array<string>
-): Promise<BigNumber> {
+): Promise<bigint> {
   const simulationResponse = await flashbotsProvider.simulate(
     signedBundle,
     "latest"
@@ -27,7 +26,8 @@ export async function checkSimulation(
       }
     }
 
-    if (simulationResponse.coinbaseDiff.eq(0)) {
+    const coinbaseDiff = BigInt(simulationResponse.coinbaseDiff.toString());
+    if (coinbaseDiff === 0n) {
       throw new Error("Does not pay coinbase");
     }
 
@@ -36,8 +36,7 @@ export async function checkSimulation(
       0
     );
 
-    const gasPrice = simulationResponse.coinbaseDiff.div(gasUsed);
-    return gasPrice;
+    return coinbaseDiff / BigInt(gasUsed);
   }
 
   console.error(
@@ -57,7 +56,7 @@ export async function printTransactions(
       await Promise.all(
         bundleTransactions.map(
           async (bundleTx, index) => {
-            const tx = 'signedTransaction' in bundleTx ? parseTransaction(bundleTx.signedTransaction) : bundleTx.transaction
+            const tx = 'signedTransaction' in bundleTx ? Transaction.from(bundleTx.signedTransaction) : bundleTx.transaction;
             const from = 'signer' in bundleTx ? await bundleTx.signer.getAddress() : tx.from
 
             return `TX #${index}: ${from} => ${tx.to} : ${tx.data}`
@@ -78,6 +77,6 @@ export async function printTransactions(
   console.log("--------------------------------");
 }
 
-export function gasPriceToGwei(gasPrice: BigNumber): number {
-  return gasPrice.mul(100).div(GWEI).toNumber() / 100;
+export function gasPriceToGwei(gasPrice: bigint): number {
+  return Number((gasPrice * 100n) / GWEI) / 100;
 }
