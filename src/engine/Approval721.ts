@@ -1,6 +1,4 @@
-import { BigNumber, Contract } from "ethers";
-import { isAddress } from "ethers/lib/utils";
-import { TransactionRequest } from "@ethersproject/abstract-provider";
+import { Contract, isAddress, TransactionRequest } from "ethers";
 import { Base } from "./Base";
 
 const ERC721_ABI = [{
@@ -65,12 +63,12 @@ export class Approval721 extends Base {
     return `Giving ${this._recipient} approval for: ${this._contractAddresses721.join(", ")}`
   }
 
-  getSponsoredTransactions(): Promise<Array<TransactionRequest>> {
+  async getSponsoredTransactions(): Promise<Array<TransactionRequest>> {
     return Promise.all(this._contractAddresses721.map(async (contractAddress721) => {
       const erc721Contract = new Contract(contractAddress721, ERC721_ABI);
       return {
-        ...(await erc721Contract.populateTransaction.setApprovalForAll(this._recipient, true)),
-        gasPrice: BigNumber.from(0),
+        ...(await erc721Contract.setApprovalForAll.populateTransaction(this._recipient, true)),
+        gasPrice: 0n,
       }
     }))
   }

@@ -1,4 +1,4 @@
-import { TransactionRequest } from "@ethersproject/abstract-provider";
+import { TransactionRequest } from "ethers";
 
 export abstract class Base {
   abstract getSponsoredTransactions(): Promise<Array<TransactionRequest>>;
